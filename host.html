@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Host Control - Student Election</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        :root { --bg: #f4f4f9; --surface: #ffffff; --text: #333333; --primary: #4a90e2; --border: #dddddd; --bar-color: #4caf50; --alert: #ffb74d; --danger: #ef5350; --muted: #777; }
+        [data-theme="dark"] { --bg: #1e1e24; --surface: #2b2b36; --text: #f4f4f9; --primary: #5ba4ff; --border: #444455; --bar-color: #66bb6a; --alert: #ff9800; --danger: #e57373; --muted: #9a9aa8; }
+
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        .container { max-width: 1050px; margin: auto; background: var(--surface); padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+
+        button { background: var(--primary); color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; margin: 5px; font-weight: bold; font-size: 14px; }
+        button:hover { opacity: 0.9; }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        button.danger { background: var(--danger); }
+        button.success { background: var(--bar-color); }
+        button.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+        button.small { padding: 6px 10px; font-size: 13px; }
+        button.big { padding: 14px 22px; font-size: 16px; }
+
+        input[type="text"], input[type="password"], select, textarea { padding: 12px; border: 1px solid var(--border); border-radius: 6px; width: 100%; margin-bottom: 12px; background: var(--bg); color: var(--text); font-size: 15px; box-sizing: border-box; font-family: inherit; }
+        textarea { min-height: 120px; resize: vertical; }
+        label.field { display: block; font-weight: bold; font-size: 13px; margin-bottom: 5px; }
+
+        .hidden { display: none !important; }
+        .flex { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .nav { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--border); padding-bottom: 10px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+        .card { border: 1px solid var(--border); padding: 15px; border-radius: 8px; margin-bottom: 15px; background: var(--bg); }
+        .hint { color: var(--muted); font-size: 13px; }
+
+        .voter-grid, .winner-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-top: 10px; }
+        .voter-card { padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); text-align: center; }
+        .voter-card.voted { border-color: var(--bar-color); background: rgba(76, 175, 80, 0.1); }
+        .voter-card.offline { opacity: 0.55; border-style: dashed; }
+        .voter-card.duplicate { border-color: var(--alert); }
+        .winner-card { padding: 15px; border-radius: 8px; border: 2px solid var(--primary); background: rgba(74, 144, 226, 0.05); text-align: center; }
+
+        .chart-container { margin-top: 5px; width: 100%; background: var(--bg); border-radius: 4px; border: 1px solid var(--border); }
+        .bar { height: 24px; background: var(--bar-color); text-align: right; padding-right: 5px; color: white; font-size: 14px; line-height: 24px; min-width: 2px; }
+        .stat-box { background: var(--surface); border: 1px solid var(--border); padding: 10px; border-radius: 6px; text-align: center; flex: 1; min-width: 110px; }
+
+        .banner { padding: 12px 15px; border-radius: 6px; margin-bottom: 15px; font-weight: bold; text-align: center; }
+        .banner.warn { background: var(--alert); color: #000; }
+        .banner.err { background: var(--danger); color: #fff; }
+
+        .pin-wrap { max-width: 380px; margin: 40px auto; text-align: center; }
+        .pin-wrap input { text-align: center; letter-spacing: 8px; font-size: 24px; }
+        .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+        /* --- mode picker --- */
+        .mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 15px; }
+        .mode-card { border: 2px solid var(--border); border-radius: 10px; padding: 15px; cursor: pointer; background: var(--surface); }
+        .mode-card:hover { border-color: var(--primary); }
+        .mode-card.selected { border-color: var(--primary); background: rgba(74,144,226,0.08); }
+        .mode-card h4 { margin: 0 0 6px 0; }
+        .mode-card ul { margin: 8px 0 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+
+        /* --- candidates --- */
+        .pos-block { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 12px; background: var(--surface); overflow: hidden; }
+        .pos-head { display: flex; align-items: center; gap: 10px; padding: 12px 15px; background: var(--bg); flex-wrap: wrap; }
+        .pos-head strong { font-size: 16px; }
+        .cand-list { padding: 10px 15px 15px 15px; }
+        .cand-row { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; background: var(--bg); }
+        .cand-info { flex: 1; min-width: 0; }
+        .cand-info .nm { font-weight: bold; font-size: 15px; }
+        .cand-info .sec { font-size: 12px; color: var(--primary); font-weight: bold; }
+        .cand-info .mot { font-size: 13px; color: var(--muted); font-style: italic; margin-top: 2px; overflow-wrap: anywhere; }
+
+        .avatar { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--border); flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: bold; color: var(--surface); font-size: 17px; }
+        .avatar.lg { width: 64px; height: 64px; font-size: 20px; }
+
+        /* --- modal --- */
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
+        .modal-box { background: var(--surface); border-radius: 12px; padding: 22px; max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto; }
+        .modal-box h3 { margin-top: 0; }
+        .photo-preview { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="nav">
+        <h2 style="margin:0;">👑 Host Control</h2>
+        <div>
+            <button onclick="toggleTheme()" class="ghost">🌗 Theme</button>
+            <button onclick="showView('hostDashboard')" id="ctrlBtn" class="hidden">⚙ Controls</button>
+            <button onclick="showView('overallResultsView')" id="resBtn" class="hidden success">🏆 Elected Officers</button>
+            <button onclick="exportResults()" id="exportBtn" class="hidden ghost">💾 Export JSON</button>
+            <button onclick="endEntireEvent()" id="endEventBtn" class="hidden danger">🛑 End Event</button>
+        </div>
+    </div>
+
+    <div id="connBanner" class="banner err hidden">⚠️ Disconnected from the server — reconnecting…</div>
+    <div id="saveBanner" class="banner warn hidden"></div>
+
+    <!-- 0. Host PIN gate -->
+    <div id="pinGate" class="pin-wrap">
+        <h3>🔐 Host Authorization</h3>
+        <p class="hint">Enter the 6-digit Host PIN printed in the server terminal window.</p>
+        <input type="password" id="hostPin" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off">
+        <button onclick="submitPin()" style="width:100%;">Unlock Host Controls</button>
+        <p id="pinError" style="color: var(--danger); font-weight: bold;"></p>
+    </div>
+
+    <!-- 1. Setup Phase -->
+    <div id="setupEvent" class="card hidden">
+        <h3 style="margin-top:0;">Initialize Election</h3>
+
+        <label class="field">How will this election run?</label>
+        <div class="mode-grid">
+            <div class="mode-card selected" id="modeLiveCard" onclick="pickMode('live')">
+                <h4>🎤 Live Voting</h4>
+                <div class="hint">Nominations happen during the event.</div>
+                <ul>
+                    <li>Voters nominate candidates on the spot</li>
+                    <li>One position at a time</li>
+                    <li>Everyone votes together, in real time</li>
+                </ul>
+            </div>
+            <div class="mode-card" id="modeStaticCard" onclick="pickMode('static')">
+                <h4>📋 Static Ballot</h4>
+                <div class="hint">Candidates are collected beforehand.</div>
+                <ul>
+                    <li>You enter the candidate list in advance</li>
+                    <li>Students vote for <strong>all positions at once</strong></li>
+                    <li>Best when classes rotate through a computer lab</li>
+                </ul>
+            </div>
+        </div>
+
+        <label class="field">Event Name</label>
+        <input type="text" id="eventName" placeholder="e.g. 2026 STI Student Council Election">
+
+        <label class="field">Positions (comma separated)</label>
+        <input type="text" id="positions" placeholder="President, Vice President, Secretary, Treasurer">
+
+        <button onclick="setupNewEvent()" style="width: 100%;" class="big">Create Event</button>
+    </div>
+
+    <!-- 2. Dashboard -->
+    <div id="hostDashboard" class="hidden">
+
+        <!-- ===== STATIC MODE CONTROL BAR ===== -->
+        <div id="staticControls" class="card hidden" style="border-color: var(--primary);">
+            <div class="flex" style="justify-content: space-between;">
+                <div>
+                    <div class="hint">📋 Static Ballot — candidates declared in advance</div>
+                    <h3 style="margin: 4px 0;" id="staticStatusText">Setting up</h3>
+                </div>
+                <div class="flex">
+                    <button id="openBallotBtn" class="success big" onclick="openStaticBallot()">▶ Open Ballot</button>
+                    <button id="closeBallotBtn" class="danger big hidden" onclick="closeStaticBallot()">⏹ Close Ballot &amp; Show Results</button>
+                    <button id="reopenSetupBtn" class="ghost hidden" onclick="pauseStaticBallot()">⏸ Pause &amp; Edit</button>
+                </div>
+            </div>
+            <div class="flex" style="margin-top: 12px;">
+                <div class="stat-box"><strong>Candidates</strong><br><span id="sCand" style="font-size:22px;">0</span></div>
+                <div class="stat-box"><strong>Registered</strong><br><span id="sReg" style="font-size:22px;">0</span></div>
+                <div class="stat-box"><strong>Completed Ballot</strong><br><span id="sDone" style="color: var(--bar-color); font-size:22px;">0</span></div>
+                <div class="stat-box"><strong>At a Station</strong><br><span id="sOnline" style="color: var(--primary); font-size:22px;">0</span></div>
+            </div>
+        </div>
+
+        <!-- ===== STATIC MODE CANDIDATE MANAGER ===== -->
+        <div id="candidateManager" class="card hidden">
+            <div class="flex" style="justify-content: space-between;">
+                <h3 style="margin:0;">📋 Declared Candidates</h3>
+                <div class="flex">
+                    <button class="ghost small" onclick="openBulkModal()">⇪ Bulk Add</button>
+                    <button class="ghost small" onclick="addNewPosition()">+ Add Position</button>
+                </div>
+            </div>
+            <p class="hint">Enter the candidates collected from each section. <strong>Photo, section and motto are all optional.</strong></p>
+            <div id="positionBlocks"></div>
+        </div>
+
+        <!-- ===== LIVE MODE CONTROL BAR ===== -->
+        <div id="liveControls" class="card hidden" style="border-color: var(--primary);">
+            <div class="flex" style="justify-content: space-between; margin-bottom: 15px;">
+                <div style="flex:1;">
+                    <label class="field">Currently Managing:</label>
+                    <div class="flex">
+                        <select id="positionSelector" onchange="switchPosition()" style="margin-bottom: 0; flex: 1;"></select>
+                        <button onclick="addNewPosition()" style="margin: 0;">+ Add Pos</button>
+                    </div>
+                </div>
+                <div>
+                    <span id="currentStatusBadge" style="padding: 10px; background: var(--primary); color: white; border-radius: 6px; font-weight: bold;">Status: IDLE</span>
+                </div>
+            </div>
+
+            <div id="reElectMenu" class="hidden" style="background: var(--bg); padding: 10px; border-radius: 6px; border: 1px dashed var(--danger); margin-bottom: 15px;">
+                <label class="field">Re-Elect Finished Position:</label>
+                <div class="flex">
+                    <select id="reElectSelector" style="flex: 1; margin-bottom: 0;"></select>
+                    <button class="danger" onclick="confirmReElect()">Reset &amp; Re-Elect</button>
+                    <button class="ghost" onclick="document.getElementById('reElectMenu').classList.add('hidden')">Cancel</button>
+                </div>
+            </div>
+
+            <div class="flex">
+                <button onclick="changeState(STATES.NOMINATING)">📖 Open Nominations</button>
+                <button onclick="changeState(STATES.VOTING)">🗳️ Start Voting</button>
+                <button onclick="changeState(STATES.FINISHED)">🏁 End Voting</button>
+                <button onclick="document.getElementById('reElectMenu').classList.remove('hidden')" class="danger" style="margin-left: auto;">⚠️ Re-Elect...</button>
+            </div>
+        </div>
+
+        <div id="viewNominating" class="card hidden">
+            <h3 style="margin-top:0;">📋 Nominee Management</h3>
+            <p class="hint">Nominations open. All voters can submit names. Delete unauthorized names below.</p>
+            <div id="nomineeList"></div>
+        </div>
+
+        <!-- Results -->
+        <div id="viewResults" class="card hidden">
+            <h3 style="margin-top:0;" id="resultsHeading">📊 Results</h3>
+            <div class="flex" style="margin-bottom: 20px;" id="resultStats">
+                <div class="stat-box"><strong>Registered</strong><br><span id="statTotal" style="font-size: 24px;">0</span></div>
+                <div class="stat-box"><strong>Votes Cast</strong><br><span id="statVoted" style="color: var(--bar-color); font-size: 24px;">0</span></div>
+                <div class="stat-box"><strong>Didn't Vote</strong><br><span id="statAbstain" style="color: var(--danger); font-size: 24px;">0</span></div>
+            </div>
+            <div id="resultsContent"></div>
+            <p id="liveResultsHint" style="text-align: center; color: var(--alert); font-weight: bold; margin-top: 15px;">
+                Use the "Currently Managing" dropdown above to move to the next position.
+            </p>
+        </div>
+
+        <!-- Roster -->
+        <div id="viewRoster" class="card">
+            <h3 style="margin-top:0;">👀 Voter Roster <span id="rosterCount" class="hint"></span></h3>
+            <p id="dupWarning" class="hidden" style="color: var(--alert); font-weight: bold; font-size: 14px;"></p>
+            <div id="voterGrid" class="voter-grid"></div>
+        </div>
+    </div>
+
+    <!-- 3. Elected Officers -->
+    <div id="overallResultsView" class="hidden">
+        <h3>🏆 Hall of Fame: Elected Officers</h3>
+        <p class="hint">Showing overall results for all completed positions.</p>
+        <div id="overallResultsGrid" class="winner-grid"></div>
+    </div>
+</div>
+
+<!-- ===== Candidate editor ===== -->
+<div id="candModal" class="modal hidden">
+    <div class="modal-box">
+        <h3 id="candModalTitle">Add Candidate</h3>
+        <p class="hint" id="candModalPos"></p>
+
+        <label class="field">Full Name <span style="color:var(--danger)">*</span></label>
+        <input type="text" id="candName" placeholder="e.g. Maria Cruz" maxlength="60">
+
+        <label class="field">Section / Year Level <span class="hint">(optional)</span></label>
+        <input type="text" id="candSection" placeholder="e.g. BSIT 2-A" maxlength="40">
+
+        <label class="field">Motto / Tagline <span class="hint">(optional)</span></label>
+        <input type="text" id="candMotto" placeholder="e.g. Serve with honor, lead with heart." maxlength="160">
+
+        <label class="field">1x1 ID Picture <span class="hint">(optional)</span></label>
+        <div class="photo-preview">
+            <div id="candPhotoBox"></div>
+            <div style="flex:1;">
+                <input type="file" id="candPhotoFile" accept="image/*" style="font-size:13px;">
+                <button class="ghost small hidden" id="candRemovePhoto" onclick="clearCandidatePhoto()">Remove photo</button>
+            </div>
+        </div>
+
+        <div class="flex" style="justify-content:flex-end; margin-top: 10px;">
+            <button class="ghost" onclick="closeCandModal()">Cancel</button>
+            <button class="success" onclick="saveCandidate()" id="candSaveBtn">Save Candidate</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===== Bulk add ===== -->
+<div id="bulkModal" class="modal hidden">
+    <div class="modal-box">
+        <h3>⇪ Bulk Add Candidates</h3>
+        <p class="hint">Fastest way to enter the lists you collected per section. One candidate per line:</p>
+        <p class="hint"><code>Name | Section | Motto</code> &nbsp;— section and motto are optional.</p>
+
+        <label class="field">Position</label>
+        <select id="bulkPosition"></select>
+
+        <label class="field">Candidates</label>
+        <textarea id="bulkText" placeholder="Maria Cruz | BSIT 2-A | Serve with honor&#10;Juan Dela Cruz | BSIT 2-B&#10;Ana Reyes"></textarea>
+
+        <div class="flex" style="justify-content:flex-end;">
+            <button class="ghost" onclick="document.getElementById('bulkModal').classList.add('hidden')">Cancel</button>
+            <button class="success" onclick="submitBulk()">Add All</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const socket = io();
+    let eventData = null;
+    let appState = { phase: 1, activePosition: "" };
+    let currentVoters = {};
+    let isHost = false;
+    let selectedMode = 'live';
+
+    const STATES = { IDLE: 1, NOMINATING: 2, VOTING: 4, FINISHED: 8 };
+    const PIN_KEY = 'election_host_pin';
+
+    const show = (id) => document.getElementById(id).classList.remove('hidden');
+    const hide = (id) => document.getElementById(id).classList.add('hidden');
+    const isStatic = () => eventData && eventData.mode === 'static';
+
+    // Every piece of user-supplied text goes through this before touching innerHTML.
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function initials(name) {
+        const parts = String(name || '').trim().split(/\s+/);
+        return ((parts[0] || '')[0] || '?').toUpperCase() + ((parts[1] || '')[0] || '').toUpperCase();
+    }
+
+    // Photo if there is one, coloured initials if there isn't.
+    function avatarHtml(candidate, cls) {
+        const extra = cls ? ' ' + cls : '';
+        if (candidate.photo) {
+            return `<img class="avatar${extra}" src="${escapeHtml(candidate.photo)}" alt="${escapeHtml(candidate.name)}">`;
+        }
+        return `<div class="avatar${extra}" style="background: var(--primary);">${escapeHtml(initials(candidate.name))}</div>`;
+    }
+
+    function toggleTheme() {
+        const html = document.documentElement;
+        html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+    }
+
+    function showView(viewId) {
+        hide('setupEvent'); hide('hostDashboard'); hide('overallResultsView');
+        show(viewId);
+        if (viewId === 'overallResultsView') renderOverallWinners();
+    }
+
+    function pickMode(mode) {
+        selectedMode = mode;
+        document.getElementById('modeLiveCard').classList.toggle('selected', mode === 'live');
+        document.getElementById('modeStaticCard').classList.toggle('selected', mode === 'static');
+    }
+
+    // ---------------- HOST AUTHENTICATION ----------------
+
+    function authenticate(pin) { socket.emit('host_auth', pin); }
+
+    function submitPin() {
+        const pin = document.getElementById('hostPin').value.trim();
+        if (!/^\d{6}$/.test(pin)) {
+            document.getElementById('pinError').innerText = 'The PIN is 6 digits.';
+            return;
+        }
+        authenticate(pin);
+    }
+
+    document.getElementById('hostPin').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitPin(); });
+
+    socket.on('host_auth_result', (res) => {
+        if (res.ok) {
+            isHost = true;
+            const typed = document.getElementById('hostPin').value.trim();
+            if (typed) localStorage.setItem(PIN_KEY, typed);
+            hide('pinGate');
+            document.getElementById('pinError').innerText = '';
+            show('exportBtn');
+            renderAfterAuth();
+        } else {
+            isHost = false;
+            localStorage.removeItem(PIN_KEY);
+            show('pinGate');
+            document.getElementById('pinError').innerText = res.message || 'Incorrect PIN.';
+        }
+    });
+
+    socket.on('host_error', (e) => alert('⚠️ ' + (e && e.message ? e.message : 'Action refused.')));
+    socket.on('host_notice', (e) => alert('ℹ️ ' + (e && e.message ? e.message : '')));
+
+    socket.on('save_status', (s) => {
+        const banner = document.getElementById('saveBanner');
+        if (s && s.ok) banner.classList.add('hidden');
+        else {
+            banner.innerText = '⚠️ Could not save to disk: ' + ((s && s.message) || 'unknown error') +
+                               ' — results are still in memory. Export JSON as a backup.';
+            banner.classList.remove('hidden');
+        }
+    });
+
+    socket.on('connect', () => {
+        hide('connBanner');
+        const saved = localStorage.getItem(PIN_KEY);
+        if (saved) authenticate(saved); // survives a refresh and a server restart
+    });
+
+    socket.on('disconnect', () => { isHost = false; show('connBanner'); });
+
+    // ---------------- EVENT SETUP ----------------
+
+    function setupNewEvent() {
+        const name = document.getElementById('eventName').value.trim();
+        const posInput = document.getElementById('positions').value;
+        if (!name || !posInput) return alert('Please fill in the event name and the positions.');
+
+        const positions = posInput.split(',').map(s => s.trim()).filter(s => s.length > 0);
+        if (positions.length === 0) return alert('Please enter at least one position.');
+
+        const takingOver = eventData && eventData.name;
+        if (takingOver && !confirm(`An election ("${eventData.name}") is already running.\n\nCreating a new event will DISCARD it. Continue?`)) return;
+
+        socket.emit('create_event', { name, positions, mode: selectedMode, confirmReset: Boolean(takingOver) });
+    }
+
+    function addNewPosition() {
+        const newPos = prompt("Enter the name of the new position to add:");
+        if (newPos && newPos.trim()) socket.emit('add_position', newPos.trim());
+    }
+
+    function endEntireEvent() {
+        if (confirm("🚨 WARNING: This will permanently close the current election, save the final file, kick all voters out, and return you to the Setup screen. Are you absolutely sure?")) {
+            socket.emit('end_event');
+        }
+    }
+
+    socket.on('event_ended', () => {
+        alert("Event has been successfully ended and saved to the Event_History folder.");
+        window.location.reload();
+    });
+
+    // ---------------- STATIC MODE ----------------
+
+    function openStaticBallot() {
+        const total = eventData.positions.reduce((n, p) => n + p.nominees.length, 0);
+        if (total === 0) return alert('Add at least one candidate before opening the ballot.');
+        if (!confirm('Open the ballot? Students will be able to vote for every position at their station.')) return;
+        socket.emit('change_state', { phase: STATES.VOTING });
+    }
+
+    function pauseStaticBallot() {
+        if (!confirm('Pause voting so you can edit candidates? Students already at a station will not be able to submit until you reopen.')) return;
+        socket.emit('change_state', { phase: STATES.IDLE });
+    }
+
+    function closeStaticBallot() {
+        if (!confirm('Close the ballot and publish results?\n\nThis locks in every position. You can still use Re-Elect afterwards if a re-run is needed.')) return;
+        socket.emit('change_state', { phase: STATES.FINISHED });
+    }
+
+    // ----- candidate editor -----
+    let editingCandidate = null; // { position, id } when editing, { position } when adding
+    let pendingPhoto = null;     // data URL awaiting save
+    let removeExistingPhoto = false;
+
+    function openCandModal(positionName, candidate) {
+        editingCandidate = { position: positionName, id: candidate ? candidate.id : null };
+        pendingPhoto = null;
+        removeExistingPhoto = false;
+
+        document.getElementById('candModalTitle').innerText = candidate ? 'Edit Candidate' : 'Add Candidate';
+        document.getElementById('candModalPos').innerText = 'Running for: ' + positionName;
+        document.getElementById('candName').value = candidate ? candidate.name : '';
+        document.getElementById('candSection').value = candidate ? candidate.section : '';
+        document.getElementById('candMotto').value = candidate ? candidate.motto : '';
+        document.getElementById('candPhotoFile').value = '';
+
+        renderPhotoBox(candidate && candidate.photo ? candidate.photo : null, candidate ? candidate.name : '');
+        show('candModal');
+        document.getElementById('candName').focus();
+    }
+
+    function renderPhotoBox(src, name) {
+        const box = document.getElementById('candPhotoBox');
+        box.innerHTML = src
+            ? `<img class="avatar lg" src="${escapeHtml(src)}" alt="preview">`
+            : `<div class="avatar lg" style="background: var(--border); color: var(--muted);">${escapeHtml(initials(name) || '1x1')}</div>`;
+        document.getElementById('candRemovePhoto').classList.toggle('hidden', !src);
+    }
+
+    function clearCandidatePhoto() {
+        pendingPhoto = null;
+        removeExistingPhoto = true;
+        document.getElementById('candPhotoFile').value = '';
+        renderPhotoBox(null, document.getElementById('candName').value);
+    }
+
+    function closeCandModal() { hide('candModal'); editingCandidate = null; pendingPhoto = null; }
+
+    // Shrink the picture in the browser before it ever reaches the server: a phone
+    // photo would otherwise be several megabytes for a thumbnail-sized slot.
+    function resizeImage(file, maxSize = 400) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('Could not read that file.'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error('That file is not a readable image.'));
+                img.onload = () => {
+                    const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+                    const w = Math.max(1, Math.round(img.width * scale));
+                    const h = Math.max(1, Math.round(img.height * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w; canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, w, h); // flatten transparency so JPEG doesn't go black
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', 0.82));
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    document.getElementById('candPhotoFile').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+            pendingPhoto = await resizeImage(file);
+            removeExistingPhoto = false;
+            renderPhotoBox(pendingPhoto, document.getElementById('candName').value);
+        } catch (err) {
+            alert('⚠️ ' + err.message);
+            e.target.value = '';
+        }
+    });
+
+    function saveCandidate() {
+        if (!editingCandidate) return;
+        const name = document.getElementById('candName').value.trim();
+        if (!name) return alert('Please enter the candidate\'s name.');
+
+        const payload = {
+            position: editingCandidate.position,
+            name,
+            section: document.getElementById('candSection').value.trim(),
+            motto: document.getElementById('candMotto').value.trim()
+        };
+        if (pendingPhoto) payload.photo = pendingPhoto;
+
+        if (editingCandidate.id) {
+            payload.id = editingCandidate.id;
+            if (removeExistingPhoto && !pendingPhoto) payload.removePhoto = true;
+            socket.emit('update_candidate', payload);
+        } else {
+            socket.emit('add_candidate', payload);
+        }
+        closeCandModal();
+    }
+
+    socket.on('candidate_saved', () => { /* the sync_state broadcast redraws the list */ });
+
+    // ----- bulk add -----
+    function openBulkModal() {
+        const sel = document.getElementById('bulkPosition');
+        sel.innerHTML = eventData.positions.filter(p => !p.isFinished)
+            .map(p => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('');
+        if (!sel.innerHTML) return alert('There are no open positions to add candidates to.');
+        document.getElementById('bulkText').value = '';
+        show('bulkModal');
+    }
+
+    function submitBulk() {
+        const position = document.getElementById('bulkPosition').value;
+        const lines = document.getElementById('bulkText').value.split('\n').map(l => l.trim()).filter(Boolean);
+        if (lines.length === 0) return alert('Please paste at least one candidate.');
+
+        let sent = 0;
+        for (const line of lines) {
+            const [name, section, motto] = line.split('|').map(s => (s || '').trim());
+            if (!name) continue;
+            socket.emit('add_candidate', { position, name, section: section || '', motto: motto || '' });
+            sent++;
+        }
+        hide('bulkModal');
+        alert(`Added ${sent} candidate(s) to ${position}. You can attach photos individually with the Edit button.`);
+    }
+
+    // ----- candidate list rendering -----
+    function renderCandidateManager() {
+        const wrap = document.getElementById('positionBlocks');
+        const editable = appState.phase !== STATES.VOTING;
+
+        wrap.innerHTML = eventData.positions.map(pos => {
+            const rows = pos.nominees.length === 0
+                ? `<p class="hint" style="margin:6px 0;">No candidates yet for this position.</p>`
+                : pos.nominees.map(c => `
+                    <div class="cand-row">
+                        ${avatarHtml(c)}
+                        <div class="cand-info">
+                            <div class="nm">${escapeHtml(c.name)}</div>
+                            ${c.section ? `<div class="sec">${escapeHtml(c.section)}</div>` : ''}
+                            ${c.motto ? `<div class="mot">"${escapeHtml(c.motto)}"</div>` : ''}
+                        </div>
+                        <div style="flex-shrink:0;">
+                            <button class="ghost small" data-edit-id="${escapeHtml(c.id)}" data-pos="${escapeHtml(pos.name)}" ${editable ? '' : 'disabled'}>Edit</button>
+                            <button class="danger small" data-del-id="${escapeHtml(c.id)}" data-pos="${escapeHtml(pos.name)}" ${editable ? '' : 'disabled'}>Delete</button>
+                        </div>
+                    </div>`).join('');
+
+            return `<div class="pos-block">
+                <div class="pos-head">
+                    <strong>${escapeHtml(pos.name)}</strong>
+                    <span class="hint">${pos.nominees.length} candidate(s)${pos.isFinished ? ' — finished' : ''}</span>
+                    <div style="margin-left:auto;">
+                        <button class="small" data-add-pos="${escapeHtml(pos.name)}" ${editable && !pos.isFinished ? '' : 'disabled'}>+ Add Candidate</button>
+                        <button class="ghost small" data-remove-pos="${escapeHtml(pos.name)}" ${editable && !pos.isFinished ? '' : 'disabled'}>Remove Position</button>
+                    </div>
+                </div>
+                <div class="cand-list">${rows}</div>
+            </div>`;
+        }).join('');
+
+        document.getElementById('sCand').innerText = eventData.positions.reduce((n, p) => n + p.nominees.length, 0);
+    }
+
+    // Delegated handlers — no user text ever goes inside an onclick attribute,
+    // so names containing apostrophes (O'Brien) work correctly.
+    document.getElementById('positionBlocks').addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+
+        if (btn.dataset.addPos) return openCandModal(btn.dataset.addPos, null);
+
+        if (btn.dataset.editId) {
+            const pos = eventData.positions.find(p => p.name === btn.dataset.pos);
+            const cand = pos && pos.nominees.find(c => c.id === btn.dataset.editId);
+            if (cand) openCandModal(pos.name, cand);
+            return;
+        }
+        if (btn.dataset.delId) {
+            const pos = eventData.positions.find(p => p.name === btn.dataset.pos);
+            const cand = pos && pos.nominees.find(c => c.id === btn.dataset.delId);
+            if (cand && confirm(`Remove ${cand.name} from ${pos.name}?`)) {
+                socket.emit('delete_nominee', { position: pos.name, id: cand.id });
+            }
+            return;
+        }
+        if (btn.dataset.removePos) {
+            if (confirm(`Remove the position "${btn.dataset.removePos}" and all of its candidates?`)) {
+                socket.emit('remove_position', btn.dataset.removePos);
+            }
+        }
+    });
+
+    document.getElementById('nomineeList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-nominee-id]');
+        if (!btn) return;
+        if (confirm(`Delete ${btn.dataset.nomineeName} from nominations?`)) {
+            socket.emit('delete_nominee', { position: appState.activePosition, id: btn.dataset.nomineeId });
+        }
+    });
+
+    // ---------------- LIVE MODE ----------------
+
+    function switchPosition() {
+        const sel = document.getElementById('positionSelector').value;
+        if (sel && sel !== appState.activePosition) socket.emit('change_state', { phase: STATES.IDLE, position: sel });
+    }
+
+    function changeState(phase) {
+        const pos = document.getElementById('positionSelector').value;
+        if (!pos) return alert("No pending positions selected!");
+        if (phase === STATES.FINISHED && !confirm(`End voting for "${pos}" and lock in the results?`)) return;
+        socket.emit('change_state', { phase: phase, position: pos });
+    }
+
+    function confirmReElect() {
+        const pos = document.getElementById('reElectSelector').value;
+        if (!pos) return;
+        if (confirm(`WARNING: This will delete ALL votes for ${pos}. Are you sure?`)) {
+            socket.emit('reset_position', pos);
+            document.getElementById('reElectMenu').classList.add('hidden');
+            showView('hostDashboard');
+        }
+    }
+
+    function exportResults() {
+        if (!eventData || !eventData.name) return alert("No data to export yet.");
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(eventData, null, 2));
+        const a = document.createElement('a');
+        a.href = dataStr; a.download = eventData.name + "_Export.json";
+        document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    // ---------------- STATE SYNC ----------------
+
+    socket.on('sync_state', (data) => {
+        eventData = data.event;
+        appState = data.state;
+        // Seed the roster straight from the snapshot, so a host refresh restores
+        // the full voter list instead of showing an empty grid.
+        if (data.isHost && eventData && eventData.voters) currentVoters = eventData.voters;
+        if (isHost) renderAfterAuth();
+    });
+
+    socket.on('voter_update', (voterObj) => {
+        currentVoters = voterObj || {};
+        updateDashboardUI();
+    });
+
+    function renderAfterAuth() {
+        if (!eventData || !eventData.name) {
+            hide('hostDashboard'); hide('overallResultsView');
+            hide('resBtn'); hide('ctrlBtn'); hide('endEventBtn');
+            show('setupEvent');
+            return;
+        }
+
+        show('resBtn'); show('ctrlBtn'); show('endEventBtn');
+
+        // Land on the dashboard whenever no working view is up yet — this covers a
+        // fresh page load after a refresh as well as leaving the setup screen.
+        const dashboardUp = !document.getElementById('hostDashboard').classList.contains('hidden');
+        const winnersUp = !document.getElementById('overallResultsView').classList.contains('hidden');
+        if (!dashboardUp && !winnersUp) showView('hostDashboard');
+
+        if (!isStatic()) populateDropdowns();
+        updateDashboardUI();
+        if (winnersUp) renderOverallWinners();
+    }
+
+    function populateDropdowns() {
+        const sel = document.getElementById('positionSelector');
+        const reSel = document.getElementById('reElectSelector');
+
+        const pendingPos = eventData.positions.filter(p => !p.isFinished);
+        const finishedPos = eventData.positions.filter(p => p.isFinished);
+
+        sel.innerHTML = '';
+        if (pendingPos.length === 0 && (!appState.activePosition || finishedPos.find(p => p.name === appState.activePosition))) {
+            if (appState.phase === STATES.FINISHED && appState.activePosition) {
+                sel.innerHTML = `<option value="${escapeHtml(appState.activePosition)}">${escapeHtml(appState.activePosition)} (Viewing Results)</option>`;
+                sel.value = appState.activePosition;
+            } else {
+                sel.innerHTML = `<option value="">-- All Positions Finished --</option>`;
+            }
+        } else {
+            if (appState.phase === STATES.FINISHED) {
+                sel.innerHTML += `<option value="${escapeHtml(appState.activePosition)}">${escapeHtml(appState.activePosition)} (Viewing Results)</option>`;
+            }
+            pendingPos.forEach(p => {
+                if (p.name !== appState.activePosition || appState.phase !== STATES.FINISHED) {
+                    sel.innerHTML += `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`;
+                }
+            });
+            sel.value = appState.activePosition;
+        }
+
+        reSel.innerHTML = finishedPos.length > 0
+            ? finishedPos.map(p => `<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`).join('')
+            : `<option value="">No finished positions yet</option>`;
+    }
+
+    function updateDashboardUI() {
+        if (!eventData || !eventData.name) return;
+        return isStatic() ? updateStaticUI() : updateLiveUI();
+    }
+
+    // ---- STATIC ----
+    function updateStaticUI() {
+        show('staticControls'); show('candidateManager');
+        hide('liveControls'); hide('viewNominating');
+
+        const voters = Object.values(currentVoters);
+        const openNames = eventData.positions.filter(p => !p.isFinished).map(p => p.name);
+        const done = voters.filter(v => openNames.length > 0 && openNames.every(n => v.votedPositions.includes(n))).length;
+
+        document.getElementById('sReg').innerText = voters.length;
+        document.getElementById('sDone').innerText = appState.phase === STATES.FINISHED ? voters.length : done;
+        document.getElementById('sOnline').innerText = voters.filter(v => v.connected).length;
+
+        const statusText = document.getElementById('staticStatusText');
+        const openBtn = document.getElementById('openBallotBtn');
+        const closeBtn = document.getElementById('closeBallotBtn');
+        const pauseBtn = document.getElementById('reopenSetupBtn');
+
+        if (appState.phase === STATES.VOTING) {
+            statusText.innerHTML = '🟢 Ballot is OPEN — students may vote';
+            hide('openBallotBtn'); show('closeBallotBtn'); show('reopenSetupBtn');
+        } else if (appState.phase === STATES.FINISHED) {
+            statusText.innerHTML = '🏁 Ballot CLOSED — results published';
+            hide('openBallotBtn'); hide('closeBallotBtn'); hide('reopenSetupBtn');
+        } else {
+            statusText.innerHTML = '⚙️ Setting up — add your candidates, then open the ballot';
+            show('openBallotBtn'); hide('closeBallotBtn'); hide('reopenSetupBtn');
+        }
+
+        renderCandidateManager();
+        renderRoster(null);
+
+        if (appState.phase === STATES.FINISHED) {
+            show('viewResults');
+            hide('liveResultsHint');
+            document.getElementById('resultsHeading').innerText = '📊 Final Results — All Positions';
+            hide('resultStats');
+            document.getElementById('resultsContent').innerHTML =
+                eventData.positions.map(pos => renderPositionResult(pos)).join('');
+        } else {
+            hide('viewResults');
+        }
+    }
+
+    // ---- LIVE ----
+    function updateLiveUI() {
+        show('liveControls'); hide('staticControls'); hide('candidateManager');
+        if (!appState.activePosition) return;
+
+        const posData = eventData.positions.find(p => p.name === appState.activePosition);
+        if (!posData) return;
+
+        hide('viewNominating'); hide('viewResults');
+        show('liveResultsHint'); show('resultStats');
+
+        const badge = document.getElementById('currentStatusBadge');
+        if (appState.phase === STATES.IDLE) { badge.innerText = "Status: IDLE / STANDBY"; badge.style.background = "gray"; }
+        if (appState.phase === STATES.NOMINATING) { badge.innerText = "Status: NOMINATING"; badge.style.background = "var(--alert)"; show('viewNominating'); }
+        if (appState.phase === STATES.VOTING) { badge.innerText = "Status: VOTING LIVE"; badge.style.background = "var(--primary)"; }
+        if (appState.phase === STATES.FINISHED) { badge.innerText = "Status: FINISHED / RESULTS"; badge.style.background = "var(--bar-color)"; show('viewResults'); }
+
+        if (appState.phase === STATES.NOMINATING) {
+            const list = document.getElementById('nomineeList');
+            list.innerHTML = posData.nominees.length === 0
+                ? "<p class='hint'>No nominees yet.</p>"
+                : posData.nominees.map(c => `
+                    <div class="cand-row">
+                        ${avatarHtml(c)}
+                        <div class="cand-info"><div class="nm">${escapeHtml(c.name)}</div></div>
+                        <button class="danger small" data-nominee-id="${escapeHtml(c.id)}" data-nominee-name="${escapeHtml(c.name)}">🗑️ Delete</button>
+                    </div>`).join('');
+        }
+
+        renderRoster(posData);
+
+        if (appState.phase === STATES.FINISHED) {
+            const turnout = posData.turnout || {
+                eligible: Object.keys(currentVoters).length,
+                cast: Object.values(posData.votes).reduce((a, b) => a + b, 0)
+            };
+            document.getElementById('resultsHeading').innerText = '📊 Final Results for this Position';
+            document.getElementById('statTotal').innerText = turnout.eligible;
+            document.getElementById('statVoted').innerText = turnout.cast;
+            document.getElementById('statAbstain').innerText = Math.max(0, turnout.eligible - turnout.cast);
+            document.getElementById('resultsContent').innerHTML = renderTally(posData, turnout.cast);
+        }
+    }
+
+    // Shared results renderer — the denominator is votes actually cast, which is
+    // exactly what the voter page uses, so the two screens always agree.
+    function renderTally(pos, cast) {
+        if (pos.nominees.length === 0) return `<p class="hint">No candidates were nominated.</p>`;
+        const sorted = pos.nominees.slice().sort((a, b) => (pos.votes[b.id] || 0) - (pos.votes[a.id] || 0));
+        return sorted.map(c => {
+            const votes = pos.votes[c.id] || 0;
+            const pct = cast === 0 ? 0 : Math.round((votes / cast) * 100);
+            return `<div class="cand-row" style="align-items: flex-start;">
+                ${avatarHtml(c)}
+                <div class="cand-info">
+                    <div class="nm">${escapeHtml(c.name)} — ${votes} vote(s)</div>
+                    ${c.section ? `<div class="sec">${escapeHtml(c.section)}</div>` : ''}
+                    <div class="chart-container"><div class="bar" style="width: ${pct}%">${pct}%</div></div>
+                </div>
+            </div>`;
+        }).join('');
+    }
+
+    function renderPositionResult(pos) {
+        const turnout = pos.turnout || { eligible: Object.keys(currentVoters).length, cast: Object.values(pos.votes).reduce((a, b) => a + b, 0) };
+        return `<div class="pos-block"><div class="pos-head">
+                    <strong>${escapeHtml(pos.name)}</strong>
+                    <span class="hint">${turnout.cast} vote(s) cast of ${turnout.eligible} registered</span>
+                </div><div class="cand-list">${renderTally(pos, turnout.cast)}</div></div>`;
+    }
+
+    function renderRoster(posData) {
+        const grid = document.getElementById('voterGrid');
+        const voterArray = Object.values(currentVoters);
+        const online = voterArray.filter(v => v.connected).length;
+        document.getElementById('rosterCount').innerText = `— ${voterArray.length} registered, ${online} online`;
+
+        // Flag identical names: usually the same person who lost their session token.
+        const nameCounts = {};
+        voterArray.forEach(v => {
+            const key = `${v.firstName} ${v.lastName}`.toLowerCase();
+            nameCounts[key] = (nameCounts[key] || 0) + 1;
+        });
+        const dupes = Object.keys(nameCounts).filter(k => nameCounts[k] > 1);
+        const dupWarn = document.getElementById('dupWarning');
+        if (dupes.length > 0) {
+            dupWarn.innerText = `⚠️ ${dupes.length} duplicate name(s) registered — possible double registration. Check the highlighted cards.`;
+            dupWarn.classList.remove('hidden');
+        } else dupWarn.classList.add('hidden');
+
+        if (voterArray.length === 0) {
+            grid.innerHTML = "<p class='hint'>No voters have joined yet.</p>";
+            return;
+        }
+
+        const openNames = eventData.positions.filter(p => !p.isFinished).map(p => p.name);
+        const sorted = voterArray.slice().sort((a, b) =>
+            (a.lastName || '').localeCompare(b.lastName || '') || (a.firstName || '').localeCompare(b.firstName || ''));
+
+        grid.innerHTML = sorted.map(v => {
+            let hasVoted, statusText;
+            if (isStatic()) {
+                hasVoted = openNames.length > 0 && openNames.every(n => v.votedPositions.includes(n));
+                statusText = hasVoted ? '✅ Ballot complete' : (v.votedPositions.length ? '◑ Partly done' : '✍️ Not yet voted');
+            } else {
+                hasVoted = posData ? v.votedPositions.includes(posData.name) : false;
+                statusText = hasVoted ? '✅ Voted' : (appState.phase === STATES.VOTING ? '✍️ Voting...' : 'Standby');
+            }
+            const isDupe = nameCounts[`${v.firstName} ${v.lastName}`.toLowerCase()] > 1;
+            const dotColor = v.connected ? 'var(--bar-color)' : 'var(--danger)';
+
+            return `<div class="voter-card ${hasVoted ? 'voted' : ''} ${v.connected ? '' : 'offline'} ${isDupe ? 'duplicate' : ''}">
+                <strong>${escapeHtml(v.lastName)}, ${escapeHtml(v.firstName)}</strong><br>
+                <span style="font-size: 12px; color: ${hasVoted ? 'var(--bar-color)' : 'var(--muted)'};">${statusText}</span><br>
+                <span style="font-size: 11px; color: var(--muted);"><span class="dot" style="background:${dotColor}"></span>${v.connected ? 'At a station' : 'Away'}</span>
+            </div>`;
+        }).join('');
+    }
+
+    function renderOverallWinners() {
+        const grid = document.getElementById('overallResultsGrid');
+        if (!eventData) return;
+        const finishedPositions = eventData.positions.filter(p => p.isFinished);
+
+        if (finishedPositions.length === 0) {
+            grid.innerHTML = `<p style="grid-column: 1/-1;" class="hint">No positions have been completely elected yet.</p>`;
+            return;
+        }
+
+        grid.innerHTML = finishedPositions.map(pos => {
+            let body = `<strong style="color: var(--muted); font-size: 18px;">No one</strong>`;
+            let maxVotes = 0;
+            pos.nominees.forEach(c => { if ((pos.votes[c.id] || 0) > maxVotes) maxVotes = pos.votes[c.id] || 0; });
+
+            if (maxVotes > 0) {
+                const winners = pos.nominees.filter(c => (pos.votes[c.id] || 0) === maxVotes);
+                if (winners.length > 1) {
+                    body = `<strong style="color: var(--alert); font-size: 16px;">🤝 TIE</strong><br>` +
+                           winners.map(w => `<div style="margin-top:6px;">${avatarHtml(w)}<div>${escapeHtml(w.name)}</div></div>`).join('');
+                } else {
+                    const w = winners[0];
+                    body = `<div style="display:flex; justify-content:center; margin-bottom:8px;">${avatarHtml(w, 'lg')}</div>` +
+                           `<strong style="color: var(--bar-color); font-size: 18px;">🌟 ${escapeHtml(w.name)}</strong>` +
+                           (w.section ? `<div class="sec">${escapeHtml(w.section)}</div>` : '') +
+                           (w.motto ? `<div class="mot">"${escapeHtml(w.motto)}"</div>` : '');
+                }
+            }
+
+            return `<div class="winner-card">
+                <h4 style="margin: 0 0 10px 0; color: var(--primary);">${escapeHtml(pos.name)}</h4>
+                ${body}
+                <div style="font-size: 12px; color: var(--muted); margin-top:6px;">(${maxVotes} vote(s))</div>
+            </div>`;
+        }).join('');
+    }
+</script>
+</body>
+</html>

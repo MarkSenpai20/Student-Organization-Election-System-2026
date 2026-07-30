@@ -1,0 +1,82 @@
+{
+  "name": "Test Final",
+  "mode": "static",
+  "positions": [
+    {
+      "name": "Governor",
+      "nominees": [
+        {
+          "id": "1fe1734a-89c0-487e-8b96-d9056551d59b",
+          "name": "mj cruz",
+          "photo": "/photos/81402d52-863c-42d6-aafc-7cc3cd8ebc95.jpg",
+          "motto": "Hello",
+          "section": "IT1"
+        }
+      ],
+      "votes": {},
+      "isFinished": true,
+      "turnout": {
+        "eligible": 1,
+        "cast": 0,
+        "closedAt": "2026-07-30T05:20:21.709Z"
+      }
+    },
+    {
+      "name": "Vice Governor",
+      "nominees": [
+        {
+          "id": "36d07ba0-cc82-46ad-8ac2-0704d3ef34bb",
+          "name": "haha",
+          "photo": "/photos/3c720e44-8a48-4093-ac22-3f52e29b402f.jpg",
+          "motto": "",
+          "section": "it2"
+        }
+      ],
+      "votes": {
+        "36d07ba0-cc82-46ad-8ac2-0704d3ef34bb": 1
+      },
+      "isFinished": true,
+      "turnout": {
+        "eligible": 1,
+        "cast": 1,
+        "closedAt": "2026-07-30T05:20:21.710Z"
+      }
+    },
+    {
+      "name": "HAHA",
+      "nominees": [
+        {
+          "id": "07ead674-f4b5-4877-a6f9-1acdf0e73225",
+          "name": "afdfff",
+          "photo": "/photos/f3427907-0120-4e6f-8da8-1c4da132735d.jpg",
+          "motto": "ssss",
+          "section": "ssdsd22"
+        }
+      ],
+      "votes": {
+        "07ead674-f4b5-4877-a6f9-1acdf0e73225": 1
+      },
+      "isFinished": true,
+      "turnout": {
+        "eligible": 1,
+        "cast": 1,
+        "closedAt": "2026-07-30T05:20:21.710Z"
+      }
+    }
+  ],
+  "voters": {
+    "770d5531-4a40-4c76-a97e-e3eb4f53241e": {
+      "voterId": "770d5531-4a40-4c76-a97e-e3eb4f53241e",
+      "firstName": "Mark Jhon Angelo",
+      "lastName": "Cruz",
+      "votedPositions": [
+        "Governor",
+        "Vice Governor",
+        "HAHA"
+      ],
+      "connected": false,
+      "joinedAt": "2026-07-30T05:18:10.784Z",
+      "lastSeenAt": "2026-07-30T05:20:04.842Z"
+    }
+  }
+}

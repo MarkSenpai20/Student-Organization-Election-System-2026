@@ -1,0 +1,35 @@
+{
+  "eventDetails": {
+    "name": "sdad",
+    "mode": "static",
+    "positions": [
+      {
+        "name": "asdds",
+        "nominees": [],
+        "votes": {},
+        "isFinished": false,
+        "turnout": null
+      },
+      {
+        "name": "asdssad",
+        "nominees": [],
+        "votes": {},
+        "isFinished": false,
+        "turnout": null
+      },
+      {
+        "name": "asdad",
+        "nominees": [],
+        "votes": {},
+        "isFinished": false,
+        "turnout": null
+      }
+    ],
+    "voters": {}
+  },
+  "appState": {
+    "phase": 1,
+    "activePosition": ""
+  },
+  "savedAt": "2026-07-30T05:21:46.030Z"
+}

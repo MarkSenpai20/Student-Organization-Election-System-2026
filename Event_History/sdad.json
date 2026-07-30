@@ -1,0 +1,28 @@
+{
+  "name": "sdad",
+  "mode": "static",
+  "positions": [
+    {
+      "name": "asdds",
+      "nominees": [],
+      "votes": {},
+      "isFinished": false,
+      "turnout": null
+    },
+    {
+      "name": "asdssad",
+      "nominees": [],
+      "votes": {},
+      "isFinished": false,
+      "turnout": null
+    },
+    {
+      "name": "asdad",
+      "nominees": [],
+      "votes": {},
+      "isFinished": false,
+      "turnout": null
+    }
+  ],
+  "voters": {}
+}
